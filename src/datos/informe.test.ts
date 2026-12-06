@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Informe, colorDe, dosDecimales, etiquetaPlaca, placaDelPasillo, posicionPlaca, unDecimal, conSigno, etiquetaTiro, faltan, faltanTiro, frasePunteria, posicionDardo, fraseReparto, fraseTermometro, fraseTibiometro, lucesPrendidas, notasEnLinea, porcentajeTibio, puestos } from './informe'
+import { type Informe, colorDe, dosDecimales, etiquetaPlaca, placaDelPasillo, posicionPlaca, unDecimal, conSigno, etiquetaTiro, faltan, faltanTiro, frasePunteria, posicionDardo, fraseReparto, fraseTermometro, fraseTibiometro, lucesPrendidas, notasEnLinea, porcentajeTibio, puestos, fondoSinPodio, discosDelExtremo, yMas } from './informe'
 
 type Termometro = Informe['termometro']
 type Fila = Informe['tibiometro'][number]
@@ -50,6 +50,34 @@ describe('el podio', () => {
       [2, 'The Black Parade', 1],
       [3, 'A Different Age', 4],
     ])
+  })
+  it('un puesto empatado trae todos sus discos, para desplegarlos', () => {
+    const podio = [disco('Friends', 1), disco('A Different Age', 2), disco('For Emma', 2)]
+    expect(puestos(podio)[1].discos.map((d) => d.titulo)).toEqual(['A Different Age', 'For Emma'])
+  })
+})
+
+describe('el fondo de la bandeja', () => {
+  it('no repite los discos que ya están en el podio', () => {
+    const podio = [disco('Friends', 1), disco('Blonde', 2), disco('Heaven', 3)]
+    expect(fondoSinPodio({ podio, fondo: [disco('Heaven', 3)] })).toEqual([])
+  })
+  it('si el último no está en el podio, queda', () => {
+    const podio = [disco('Friends', 1), disco('Blonde', 2), disco('Clics', 3)]
+    expect(fondoSinPodio({ podio, fondo: [disco('Heaven', 4)] }).map((d) => d.titulo)).toEqual(['Heaven'])
+  })
+})
+
+describe('lo más alto y lo más bajo', () => {
+  it('con los pases de la base, cada disco tiene su link', () => {
+    const e = { puntaje: 9, discos: ['Artaud'], pases: [{ pase_id: 'p1', titulo: 'Artaud' }] }
+    expect(discosDelExtremo(e)).toEqual([{ pase_id: 'p1', titulo: 'Artaud' }])
+  })
+  it('sin los pases (base vieja), solo los títulos', () => {
+    expect(discosDelExtremo({ puntaje: 9, discos: ['Artaud', 'Clics'] })).toEqual([{ titulo: 'Artaud' }, { titulo: 'Clics' }])
+  })
+  it('a la vista van dos y el resto se pliega', () => {
+    expect([yMas(1), yMas(2), yMas(3), yMas(6)]).toEqual(['', '', 'Y 1 MÁS', 'Y 4 MÁS'])
   })
 })
 

@@ -846,15 +846,33 @@ a.boton { text-decoration: none; }
 
 /* Puestos del podio y del fondo de la bandeja */
 .puestos { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.puesto { display: flex; align-items: center; gap: var(--esp-3); padding-bottom: var(--esp-2); border-bottom: 1px solid var(--negro); }
+.puestos__item { display: flex; flex-direction: column; }
+/* Un puesto es un link al disco o, si hay empate, un botón que despliega los empatados (Figma 06i) */
+.puesto {
+  display: flex; align-items: center; gap: var(--esp-3); width: 100%; margin: 0; padding: 0 0 var(--esp-2);
+  border: 0; border-bottom: 1px solid var(--negro); background: none; color: inherit; font: inherit; text-align: left;
+  text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.puesto:focus-visible, .empatado:focus-visible, .discordia:focus-visible, .informe__cita-link:focus-visible { outline: 2px solid var(--marino); outline-offset: 2px; }
+.empatados { display: flex; flex-direction: column; margin: 0; padding: 0 0 0 35px; list-style: none; }
+.empatado {
+  display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid rgb(31 35 28 / 0.15);
+  color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+.empatado .texto-m-fuerte { font-size: 14px; }
+.empatado .lcd-s { font-size: 16px; }
+.empatado__caja .caja-cd { --caja-ancho: 38px; }
+.empatado__flecha { flex: none; }
 .puesto__posicion { flex: none; min-width: 23px; font: 400 56px/0.9 var(--fuente-lcd); }
 .puesto__caja .caja-cd { --caja-ancho: 57px; }
 .puesto__datos { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .puesto__titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Empatado: "… y 3 más" no se puede cortar, así que va en hasta dos líneas */
+.puesto__titulo--empate { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .puesto__promedio { flex: none; }
 
 /* Los discos de la discordia (tarjeta marino del Figma) */
-.discordia { display: flex; gap: 14px; padding: 14px; border-radius: var(--radio-m); background: var(--marino); color: var(--acrilico-claro); }
+.discordia { display: flex; gap: 14px; padding: 14px; border-radius: var(--radio-m); background: var(--marino); color: var(--acrilico-claro); text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .discordia__tapa { display: flex; flex: none; align-items: flex-end; width: 96px; height: 96px; padding: 6px; overflow: hidden; background: var(--negro-2); color: var(--mostaza); }
 .discordia__tapa .cartel-s { font-size: 13px; line-height: 1.1; overflow-wrap: break-word; hyphens: auto; }
 .discordia__tapa img { width: 96px; height: 96px; margin: -6px; object-fit: cover; }
@@ -870,6 +888,12 @@ a.boton { text-decoration: none; }
 .extremos__fila p { margin: 0; }
 
 .informe__cita { margin: 0; }
+.informe__cita-link { display: block; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+/* Un título de disco adentro de una línea (TAMBIÉN, MEJOR TIRO, LOS UNE, los extremos): abre el disco */
+.informe__link { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+/* "Y 4 MÁS ▾" en los extremos: despliega el resto */
+.informe__mas { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.extremos__desplegado { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0; padding: 0 0 0 12px; list-style: none; }
 .informe__cita blockquote { margin: 0; }
 .informe__cita--marino { background: var(--marino); }
 
@@ -925,6 +949,9 @@ a.boton { text-decoration: none; }
 .vista-dardo__tapa { display: flex; flex: none; align-items: flex-end; width: 44px; height: 44px; padding: 4px; overflow: hidden; border-radius: 2px; background: var(--negro-2); color: var(--mostaza); }
 .vista-dardo__tapa .cartel-s { font-size: 8px; line-height: 1.1; overflow-wrap: break-word; }
 .vista-dardo__tapa img { width: 44px; height: 44px; margin: -4px; object-fit: cover; }
+a.vista-dardo { color: var(--acrilico-claro); text-decoration: none; pointer-events: auto; cursor: pointer; }
+.vista-dardo__datos { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.vista-dardo__ver { font: 500 9px/1.2 var(--fuente-mono); letter-spacing: 0.04em; white-space: nowrap; color: var(--mostaza); }
 .vista-dardo__disco { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; font: 600 13px/1.25 var(--fuente-texto); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .vista-dardo__puntaje { flex: none; padding: 2px 6px; border-radius: var(--radio-xs); background: var(--lcd); box-shadow: inset 0 2px 4px rgb(31 41 23 / 0.4); color: var(--lcd-tinta); }
 

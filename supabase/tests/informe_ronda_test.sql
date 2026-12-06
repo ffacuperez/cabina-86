@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(35);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000f1', 'facu@test.com', '{"full_name":"Facu"}'),
@@ -185,6 +185,24 @@ select is(
   'null'::jsonb,
   'RN-12: con un solo disco, el tiro de Facu a Manu todavía no se mide'
 );
+
+-- Escenario: Cada disco que nombra el informe se puede abrir (trae su pase)
+select pg_temp.como('00000000-0000-0000-0000-0000000000f1');
+select is(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'picante' ->> 'pase_id', '30000000-0000-0000-0000-000000000001', 'La más picante trae el pase del disco');
+select is(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'oportunidad' -> 'citas' -> 0 ->> 'pase_id', '30000000-0000-0000-0000-000000000005', 'Cada cita de otra oportunidad trae su pase');
+select is(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'punteria' -> 'mejor' ->> 'pase_id', '30000000-0000-0000-0000-000000000006', 'El mejor tiro de la ronda trae su pase');
+select is(
+  (select t -> 'mejor' ->> 'pase_id' from jsonb_array_elements(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'punteria' -> 'tiros') t
+    where t ->> 'de' = 'FAC' and t ->> 'a' = 'MAX'),
+  '30000000-0000-0000-0000-000000000006', 'El mejor tiro de Facu a Maxi trae su pase');
+select is(
+  (select c -> 'une' ->> 'pase_id' from jsonb_array_elements(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'compatibilidad') c
+    where c -> 'a' ->> 'sigla' = 'MAN' and c -> 'b' ->> 'sigla' = 'MAX'),
+  '30000000-0000-0000-0000-000000000006', 'Lo que une a Manu y Maxi trae su pase');
+select is(
+  (select e -> 'alta' -> 'pases' from jsonb_array_elements(pg_temp.informe('10000000-0000-0000-0000-0000000000b1') -> 'extremos') e
+    where e ->> 'sigla' = 'MAN'),
+  '[{"pase_id": "30000000-0000-0000-0000-000000000001", "titulo": "Disco 1"}]'::jsonb, 'Los extremos traen el pase de cada disco');
 
 select * from finish();
 rollback;

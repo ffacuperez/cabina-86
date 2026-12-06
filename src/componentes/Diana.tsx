@@ -1,8 +1,12 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import type { Dardo } from '../datos/informe'
 import { dosCifras } from '../lib/texto'
 
 export type DardoEnDiana = Dardo & { x: number; y: number; color: 'uno' | 'dos' | 'tres' }
+
+/** A dónde lleva un disco: su detalle, con el state para volver al bloque (y al blanco) de donde salió */
+export type EnlaceADisco = (pase: string, bloque: string, extra?: object) => { to: string; state: object }
 
 /**
  * C86/Diana (Figma, Componentes 225:3834) con sus C86/Dardo (225:3851): La puntería del informe (HU-21).
@@ -14,9 +18,12 @@ export type DardoEnDiana = Dardo & { x: number; y: number; color: 'uno' | 'dos' 
  * Cada dardo tiene una zona de toque invisible más grande que el punto. Se cierra tocando afuera,
  * sacando el mouse de la diana o con Escape. El que la usa le pone una key para que al cambiar de
  * blanco arranque cerrada.
+ * Con `enlace`, la vista previa dice "VER EL DISCO →" y abre el disco (06i); con el teclado, Enter sobre el
+ * dardo elegido.
  */
-export function Diana({ dardos, apagada = false, etiqueta }: { dardos: DardoEnDiana[]; apagada?: boolean; etiqueta: string }) {
+export function Diana({ dardos, apagada = false, etiqueta, enlace }: { dardos: DardoEnDiana[]; apagada?: boolean; etiqueta: string; enlace?: EnlaceADisco }) {
   const [activo, setActivo] = useState<number | null>(null)
+  const navigate = useNavigate()
   const raiz = useRef<HTMLDivElement>(null)
   const zonas = useRef<(SVGCircleElement | null)[]>([])
   const elegido = activo === null ? null : dardos[activo]
@@ -36,6 +43,9 @@ export function Diana({ dardos, apagada = false, etiqueta }: { dardos: DardoEnDi
     if (mover) {
       e.preventDefault()
       zonas.current[(n + mover + dardos.length) % dardos.length]?.focus()
+    } else if (e.key === 'Enter' && enlace && activo === n) {
+      const { to, state } = enlace(dardos[n].pase_id, 'punteria')
+      navigate(to, { state })
     } else if (e.key === 'Escape') {
       setActivo(null)
       zonas.current[n]?.blur()
@@ -77,23 +87,31 @@ export function Diana({ dardos, apagada = false, etiqueta }: { dardos: DardoEnDi
           />
         ))}
       </svg>
-      {elegido && <VistaPrevia dardo={elegido} />}
+      {elegido && <VistaPrevia dardo={elegido} enlace={enlace} />}
     </div>
   )
 }
 
 /** C86/Vista previa del dardo: del lado de la diana donde hay lugar, a la altura del dardo */
-function VistaPrevia({ dardo: d }: { dardo: DardoEnDiana }) {
+function VistaPrevia({ dardo: d, enlace }: { dardo: DardoEnDiana; enlace?: EnlaceADisco }) {
   const aLaIzquierda = d.x > 120
   const alto = Math.min(210, Math.max(30, d.y))
   const lado = aLaIzquierda ? { right: `${((240 - d.x + 14) / 240) * 100}%` } : { left: `${((d.x + 14) / 240) * 100}%` }
-  return (
-    <div className="vista-dardo" style={{ ...lado, top: `${(alto / 240) * 100}%` }} aria-hidden="true">
+  const estilo = { ...lado, top: `${(alto / 240) * 100}%` }
+  const contenido = (
+    <>
       <span className="vista-dardo__tapa">
         {d.tapa_url ? <img src={d.tapa_url} alt="" loading="lazy" /> : <span className="cartel-s">{d.titulo}</span>}
       </span>
-      <span className="vista-dardo__disco">{d.titulo}</span>
+      <span className="vista-dardo__datos">
+        <span className="vista-dardo__disco">{d.titulo}</span>
+        {enlace && <span className="vista-dardo__ver">VER EL DISCO →</span>}
+      </span>
       <span className="lcd-m vista-dardo__puntaje">{dosCifras(d.puntaje)}</span>
-    </div>
+    </>
   )
+  if (!enlace) return <div className="vista-dardo" style={estilo} aria-hidden="true">{contenido}</div>
+  const { to, state } = enlace(d.pase_id, 'punteria')
+  // La zona del dardo ya dice el disco y el puntaje; acá se toca para abrirlo (con el teclado, Enter en el dardo)
+  return <Link className="vista-dardo" style={estilo} to={to} state={state} tabIndex={-1} aria-label={`Ver el disco ${d.titulo}`}>{contenido}</Link>
 }
