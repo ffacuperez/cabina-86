@@ -37,14 +37,20 @@ export type Tiro = {
   /** Lo que le pone a lo de quien pasa y a todo lo que escuchó en la ronda; null si faltan discos */
   le_pone: number | null
   a_todo: number | null
-  mejor: { titulo: string; puntaje: number } | null
-  errado: { titulo: string; puntaje: number } | null
+  mejor: (DiscoNombrado & { puntaje: number }) | null
+  errado: (DiscoNombrado & { puntaje: number }) | null
 }
+
+/**
+ * Un disco que el informe nombra. El pase_id lleva a su detalle; llega desde 20261206150000 (antes de esa
+ * migración no venía, y sin él el título queda sin link).
+ */
+export type DiscoNombrado = { pase_id?: string; titulo: string }
 
 /** Un disco en la diana: z es cuántos desvíos se aleja la nota del promedio de quien lo escuchó */
 export type Dardo = { de: string; a: string; pase_id: string; titulo: string; tapa_url: string | null; puntaje: number; z: number }
 
-type TiroDeLaRonda = { de: string; de_nombre: string; a: string; a_nombre: string; titulo: string; puntaje: number; sobre: number }
+type TiroDeLaRonda = DiscoNombrado & { de: string; de_nombre: string; a: string; a_nombre: string; puntaje: number; sobre: number }
 
 export type Informe = {
   /** Discos cerrados que cuentan */
@@ -90,8 +96,8 @@ export type Informe = {
     faltan: number
     /** Correlación × 100, 0 si es negativa; null si faltan discos */
     pct: number | null
-    une: { titulo: string; a: number; b: number } | null
-    separa: { titulo: string; a: number; b: number } | null
+    une: (DiscoNombrado & { a: number; b: number }) | null
+    separa: (DiscoNombrado & { a: number; b: number }) | null
   }[]
   punteria: {
     tiros: Tiro[]
@@ -102,8 +108,8 @@ export type Informe = {
   extremos: {
     sigla: string
     nombre: string
-    alta: { puntaje: number; discos: string[] }
-    baja: { puntaje: number; discos: string[] }
+    alta: Extremo
+    baja: Extremo
   }[]
   oportunidad: {
     comentarios: number
@@ -113,7 +119,10 @@ export type Informe = {
   picante: Cita | null
 }
 
-export type Cita = { sigla: string; nombre: string; puntaje: number; titulo: string; de: string | null; comentario: string }
+export type Cita = DiscoNombrado & { sigla: string; nombre: string; puntaje: number; de: string | null; comentario: string }
+
+/** La nota más alta (o más baja) de alguien y los discos que la tienen: `discos` son los títulos, `pases` con su link */
+export type Extremo = { puntaje: number; discos: string[]; pases?: { pase_id: string; titulo: string }[] }
 
 type Estado = { tipo: 'cargando' } | { tipo: 'error' } | { tipo: 'listo'; informe: Informe }
 
@@ -180,7 +189,27 @@ export function puestos(podio: Informe['podio']) {
   for (const d of podio) porPuesto.set(d.puesto, [...(porPuesto.get(d.puesto) ?? []), d])
   return [...porPuesto.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([puesto, discos]) => ({ puesto, disco: discos[0], empatados: discos.length }))
+    .map(([puesto, discos]) => ({ puesto, disco: discos[0], empatados: discos.length, discos }))
+}
+
+/**
+ * El fondo de la bandeja sin los discos que ya están en el podio: con pocos discos cerrados (o todos con el
+ * mismo promedio) el último puesto también es podio y se repetía.
+ */
+export function fondoSinPodio(i: Pick<Informe, 'podio' | 'fondo'>) {
+  const enElPodio = new Set(i.podio.map((d) => d.pase_id))
+  return i.fondo.filter((d) => !enElPodio.has(d.pase_id))
+}
+
+/** Los discos de una nota más alta o más baja, con su link si la base lo manda */
+export const discosDelExtremo = (e: Extremo): DiscoNombrado[] => e.pases ?? e.discos.map((titulo) => ({ titulo }))
+
+/** Cuántos títulos se muestran en una línea de extremos antes de "Y 4 MÁS" */
+export const EXTREMOS_A_LA_VISTA = 2
+
+/** "Y 4 MÁS": lo que queda plegado de una línea de extremos ('' si entran todos) */
+export function yMas(cantidad: number, aLaVista = EXTREMOS_A_LA_VISTA) {
+  return cantidad > aLaVista ? `Y ${cantidad - aLaVista} MÁS` : ''
 }
 
 /** Cuántas luces del vúmetro van prendidas (de 10) */

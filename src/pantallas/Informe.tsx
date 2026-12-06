@@ -1,17 +1,21 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { CajaCD } from '../componentes/CajaCD'
-import { Diana, type DardoEnDiana } from '../componentes/Diana'
+import { Diana, type DardoEnDiana, type EnlaceADisco } from '../componentes/Diana'
 import { HojaCompartir } from '../componentes/HojaCompartir'
 import {
   type Cita,
   type DiscoDelInforme,
+  type Extremo,
   type Informe as DatosInforme,
+  EXTREMOS_A_LA_VISTA,
   colorDe,
+  discosDelExtremo,
   esManoAMano,
   etiquetaTiro,
   faltan,
   faltanTiro,
+  fondoSinPodio,
   frasePunteria,
   posicionDardo,
   fraseReparto,
@@ -24,6 +28,7 @@ import {
   puestos,
   dosDecimales,
   useInforme,
+  yMas,
 } from '../datos/informe'
 import { conComa } from '../datos/loQuePasaste'
 import { tarjetaDelInforme } from '../datos/tarjetas'
@@ -39,12 +44,14 @@ const CON_BOTONERA = { encabezado: false, botonera: true }
  * Los números salen de informe_ronda (solo discos cerrados que podés ver, RN-13 y RN-01);
  * cada bloque se muestra cuando alcanza su mínimo (RN-12) y, si no, dice cuánto falta.
  * Desde la placa del pasillo (02i) llega con state { blanco, aLaPunteria }: arranca en la puntería mirándote a vos.
+ * Cada disco que nombra abre su detalle (06i); al volver con "← INFORME" llega con state { bloque, blanco }
+ * y baja al bloque donde estabas.
  */
 export default function Informe() {
   useMarco(CON_BOTONERA)
   const ronda = useRondaActual()
   const { estado, reintentar } = useInforme(ronda.id)
-  const desde = useLocation().state as { blanco?: string; aLaPunteria?: boolean } | null
+  const desde = useLocation().state as { blanco?: string; aLaPunteria?: boolean; bloque?: string } | null
   const [compartiendo, setCompartiendo] = useState(false)
   const informe = estado.tipo === 'listo' ? estado.informe : null
   const generar = useCallback(() => dibujarInforme(tarjetaDelInforme(informe!, ronda.nombre)), [informe, ronda.nombre])
@@ -65,7 +72,12 @@ export default function Informe() {
         </div>
       )}
       {estado.tipo === 'listo' && (
-        <VistaInforme informe={estado.informe} blanco={desde?.blanco} aLaPunteria={desde?.aLaPunteria} onCompartir={() => setCompartiendo(true)} />
+        <VistaInforme
+          informe={estado.informe}
+          blanco={desde?.blanco}
+          bloque={desde?.aLaPunteria ? 'punteria' : desde?.bloque}
+          onCompartir={() => setCompartiendo(true)}
+        />
       )}
       {compartiendo && informe && (
         <HojaCompartir
@@ -85,21 +97,21 @@ export default function Informe() {
 export function VistaInforme({
   informe: i,
   blanco,
-  aLaPunteria = false,
+  bloque,
   onCompartir,
 }: {
   informe: DatosInforme
   blanco?: string
-  aLaPunteria?: boolean
+  /** El id del bloque al que baja al llegar: la puntería desde la placa, o el bloque del disco del que volvés */
+  bloque?: string
   /** Figma 06h (#127): COMPARTIR al lado del total abre la hoja con el ticket del informe (08e) */
   onCompartir?: () => void
 }) {
   const t = i.termometro
   const hayCerrados = i.faltan_cerrados === 0
 
-  useEffect(() => {
-    if (aLaPunteria) document.getElementById('punteria')?.scrollIntoView({ block: 'start' })
-  }, [aLaPunteria])
+  const fondo = fondoSinPodio(i)
+  useBajarAlBloque(bloque)
 
   return (
     <>
@@ -146,39 +158,24 @@ export function VistaInforme({
         </Bloque>
       )}
 
-      <Bloque titulo="El podio">
+      <Bloque id="podio" titulo="El podio">
         {hayCerrados ? (
-          <ol className="puestos">
-            {puestos(i.podio).map(({ puesto, disco, empatados }) => (
-              <Puesto
-                key={puesto}
-                posicion={String(puesto)}
-                disco={disco}
-                titulo={empatados > 1 ? `${disco.titulo} y ${empatados - 1} más` : disco.titulo}
-                linea={empatados > 1 ? `${empatados} EMPATADOS` : disco.de_nombre ? `DE ${nombreCorto(disco.de_nombre).toUpperCase()}` : ''}
-              />
-            ))}
-          </ol>
+          <Podio podio={i.podio} />
         ) : (
           <p className="mono-s">{faltan.podio(i.faltan_cerrados)}</p>
         )}
       </Bloque>
 
-      {hayCerrados && i.fondo.length > 0 && (
-        <Bloque titulo="El fondo de la bandeja">
+      {hayCerrados && fondo.length > 0 && (
+        <Bloque id="fondo" titulo="El fondo de la bandeja">
           <ol className="puestos">
-            <Puesto
-              posicion={String(i.discos)}
-              disco={i.fondo[0]}
-              titulo={i.fondo.length > 1 ? `${i.fondo[0].titulo} y ${i.fondo.length - 1} más` : i.fondo[0].titulo}
-              linea={i.fondo.length > 1 ? `${i.fondo.length} EMPATADOS` : notasEnLinea(i.fondo[0])}
-            />
+            <Puesto posicion={String(i.discos)} discos={fondo} bloque="fondo" linea={notasEnLinea} />
           </ol>
         </Bloque>
       )}
 
       {hayCerrados && i.discordia.length > 0 && (
-        <Bloque titulo="Los discos de la discordia">
+        <Bloque id="discordia" titulo="Los discos de la discordia">
           <Discordia disco={i.discordia[0]} />
           {i.discordia.length > 1 && (
             <p className="mono-s">
@@ -186,7 +183,7 @@ export function VistaInforme({
               {i.discordia.slice(1).map((d, n) => (
                 <span key={d.pase_id}>
                   {n > 0 && <br />}
-                  {d.titulo.toUpperCase()} · {d.alta.sigla} {d.alta.puntaje} · {d.baja.sigla} {d.baja.puntaje}
+                  <ADisco pase={d.pase_id} bloque="discordia">{d.titulo.toUpperCase()}</ADisco> · {d.alta.sigla} {d.alta.puntaje} · {d.baja.sigla} {d.baja.puntaje}
                 </span>
               ))}
             </p>
@@ -200,19 +197,19 @@ export function VistaInforme({
 
       {/* En rondas de dos no hay discos en común: cada disco lo escucha solo el otro */}
       {!esManoAMano(i) && (
-        <Bloque titulo="Compatibilidad" bajada="Qué tanto ordenan los discos igual, de a dos.">
+        <Bloque id="compatibilidad" titulo="Compatibilidad" bajada="Qué tanto ordenan los discos igual, de a dos.">
           <Compatibilidad pares={i.compatibilidad} />
         </Bloque>
       )}
 
       {hayCerrados && i.extremos.length > 0 && (
-        <Bloque titulo="Lo más alto y lo más bajo">
+        <Bloque id="extremos" titulo="Lo más alto y lo más bajo">
           <ul className="extremos">
             {i.extremos.map((e) => (
               <li key={e.sigla} className="extremos__fila">
                 <p className="texto-m-fuerte">{nombreCorto(e.nombre)}</p>
-                <p className="mono-s">MÁS ALTA&nbsp; {e.alta.puntaje} · {e.alta.discos.join(', ')}</p>
-                <p className="mono-s">MÁS BAJA&nbsp; {e.baja.puntaje} · {e.baja.discos.join(', ')}</p>
+                <LineaExtremo rotulo="MÁS ALTA" extremo={e.alta} />
+                <LineaExtremo rotulo="MÁS BAJA" extremo={e.baja} />
               </li>
             ))}
           </ul>
@@ -220,17 +217,17 @@ export function VistaInforme({
       )}
 
       {hayCerrados && i.oportunidad.promesas > 0 && (
-        <Bloque titulo="Tengo que darle otra oportunidad" bajada="Comentarios que prometen volver a escucharlo. ¿Alguno lo hizo?">
+        <Bloque id="oportunidad" titulo="Tengo que darle otra oportunidad" bajada="Comentarios que prometen volver a escucharlo. ¿Alguno lo hizo?">
           <p className="lcd informe__lcd-grande">
             {i.oportunidad.promesas} {i.oportunidad.promesas === 1 ? 'PROMESA' : 'PROMESAS'} DE VOLVER
           </p>
-          {i.oportunidad.citas.map((c) => <TarjetaCita key={`${c.sigla}-${c.titulo}`} cita={c} />)}
+          {i.oportunidad.citas.map((c) => <TarjetaCita key={`${c.sigla}-${c.titulo}`} cita={c} bloque="oportunidad" />)}
         </Bloque>
       )}
 
       {hayCerrados && i.picante && (
-        <Bloque titulo="La más picante">
-          <TarjetaCita cita={i.picante} marino />
+        <Bloque id="picante" titulo="La más picante">
+          <TarjetaCita cita={i.picante} bloque="picante" marino />
         </Bloque>
       )}
 
@@ -296,23 +293,132 @@ function Reparto({ reparto }: { reparto: number[] }) {
   )
 }
 
-function Puesto({ posicion, disco, titulo, linea }: { posicion: string; disco: DiscoDelInforme; titulo: string; linea: string }) {
+// ── Los discos del informe se tocan (06i) ──
+
+/** Desde dónde se abre un disco del informe: la pantalla del informe o el adelanto de La Ronda (vuelve ahí) */
+const DesdeDonde = createContext<'informe' | 'ronda'>('informe')
+
+/** A dónde lleva un disco del informe: su detalle, con lo necesario para volver al mismo bloque */
+function useEnlaceADisco(): EnlaceADisco {
+  const ronda = useRondaActual()
+  const volver = useContext(DesdeDonde)
+  return (pase, bloque, extra) => ({ to: `/ronda/${ronda.id}/disco/${pase}`, state: { volver, bloque, ...extra } })
+}
+
+/** Un disco que el informe nombra: abre su detalle. Sin pase (la base todavía no lo mandaba), queda el texto. */
+function ADisco({ pase, bloque, className = 'informe__link', extra, children }: { pase?: string; bloque: string; className?: string; extra?: object; children: ReactNode }) {
+  const enlace = useEnlaceADisco()
+  if (!pase) return <span className={className === 'informe__link' ? undefined : className}>{children}</span>
+  const { to, state } = enlace(pase, bloque, extra)
+  return <Link className={className} to={to} state={state}>{children}</Link>
+}
+
+/** Al llegar (o volver de un disco), baja al bloque donde estabas */
+function useBajarAlBloque(bloque?: string) {
+  useEffect(() => {
+    if (bloque) document.getElementById(bloque)?.scrollIntoView({ block: 'start' })
+  }, [bloque])
+}
+
+function Podio({ podio }: { podio: DatosInforme['podio'] }) {
   return (
-    <li className="puesto">
+    <ol className="puestos">
+      {puestos(podio).map(({ puesto, discos }) => (
+        <Puesto key={puesto} posicion={String(puesto)} discos={discos} bloque="podio" linea={(d) => (d.de_nombre ? `DE ${nombreCorto(d.de_nombre).toUpperCase()}` : '')} />
+      ))}
+    </ol>
+  )
+}
+
+/**
+ * Un puesto del podio o el fondo. Con un disco, abre el disco. Empatado ("A Different Age y 3 más · 4 EMPATADOS"),
+ * se despliega la lista de los empatados y cada uno abre su disco (Figma 06i).
+ */
+function Puesto({ posicion, discos, bloque, linea }: { posicion: string; discos: DiscoDelInforme[]; bloque: string; linea: (d: DiscoDelInforme) => string }) {
+  const [abierto, setAbierto] = useState(false)
+  const d = discos[0]
+  const empate = discos.length > 1
+  const contenido = (
+    <>
       <span className="puesto__posicion" aria-label={`Puesto ${posicion}`}>{posicion}</span>
-      <span className="puesto__caja"><CajaCD tapa={disco.tapa_url} titulo={disco.titulo} /></span>
+      <span className="puesto__caja"><CajaCD tapa={d.tapa_url} titulo={d.titulo} /></span>
       <span className="puesto__datos">
-        <span className="texto-m-fuerte puesto__titulo">{titulo}</span>
-        <span className="lcd-s">{linea}</span>
+        <span className={`texto-m-fuerte puesto__titulo${empate ? ' puesto__titulo--empate' : ''}`}>{empate ? `${d.titulo} y ${discos.length - 1} más` : d.titulo}</span>
+        <span className="lcd-s">{empate ? `${discos.length} EMPATADOS ${abierto ? '▴' : '▾'}` : linea(d)}</span>
       </span>
-      <span className="lcd-l puesto__promedio">{conComa(disco.promedio)}</span>
+      <span className="lcd-l puesto__promedio">{conComa(d.promedio)}</span>
+    </>
+  )
+  return (
+    <li className="puestos__item">
+      {empate ? (
+        <button type="button" className="puesto" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
+          {contenido}
+        </button>
+      ) : (
+        <ADisco pase={d.pase_id} bloque={bloque} className="puesto">{contenido}</ADisco>
+      )}
+      {empate && abierto && (
+        <ul className="empatados">
+          {discos.map((x) => (
+            <li key={x.pase_id}>
+              <ADisco pase={x.pase_id} bloque={bloque} className="empatado">
+                <span className="empatado__caja"><CajaCD tapa={x.tapa_url} titulo={x.titulo} /></span>
+                <span className="puesto__datos">
+                  <span className="texto-m-fuerte puesto__titulo">{x.titulo}</span>
+                  <span className="lcd-s">{linea(x)}</span>
+                </span>
+                <span className="lcd-l empatado__flecha" aria-hidden="true">→</span>
+              </ADisco>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
+  )
+}
+
+/** "MÁS ALTA  9 · ARTAUD, CLICS MODERNOS Y 4 MÁS ▾": a la vista dos y el resto se despliega abajo (06i) */
+function LineaExtremo({ rotulo, extremo: e }: { rotulo: string; extremo: Extremo }) {
+  const [abierto, setAbierto] = useState(false)
+  const discos = discosDelExtremo(e)
+  const mas = yMas(discos.length)
+  return (
+    <>
+      <p className="mono-s">
+        {rotulo}&nbsp; {e.puntaje} ·{' '}
+        {discos.slice(0, EXTREMOS_A_LA_VISTA).map((d, n) => (
+          <Fragment key={d.pase_id ?? d.titulo}>
+            {n > 0 && ', '}
+            <ADisco pase={d.pase_id} bloque="extremos">{d.titulo.toUpperCase()}</ADisco>
+          </Fragment>
+        ))}
+        {mas && (
+          <>
+            {' '}
+            <button type="button" className="informe__mas" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
+              {mas} {abierto ? '▴' : '▾'}
+            </button>
+          </>
+        )}
+      </p>
+      {abierto && (
+        <ul className="extremos__desplegado">
+          {discos.slice(EXTREMOS_A_LA_VISTA).map((d) => (
+            <li key={d.pase_id ?? d.titulo} className="mono-s">
+              <ADisco pase={d.pase_id} bloque="extremos">{d.titulo.toUpperCase()}</ADisco>
+              {d.pase_id && <span aria-hidden="true"> →</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
 function Discordia({ disco: d }: { disco: DatosInforme['discordia'][number] }) {
   return (
-    <article className="discordia">
+    <ADisco pase={d.pase_id} bloque="discordia" className="discordia">
       <span className="discordia__tapa">
         {d.tapa_url ? <img src={d.tapa_url} alt="" loading="lazy" /> : <span className="cartel-s">{d.titulo}</span>}
       </span>
@@ -329,7 +435,7 @@ function Discordia({ disco: d }: { disco: DatosInforme['discordia'][number] }) {
           {d.puntos} {d.puntos === 1 ? 'punto' : 'puntos'} de diferencia.{d.puntos <= 4 ? ' En una ronda de tibios, es un escándalo.' : ' Se armó.'}
         </p>
       </div>
-    </article>
+    </ADisco>
   )
 }
 
@@ -340,22 +446,15 @@ function Discordia({ disco: d }: { disco: DatosInforme['discordia'][number] }) {
 export function AdelantoInforme({ informe: i }: { informe: DatosInforme }) {
   const hayCerrados = i.faltan_cerrados === 0
   const compatibles = esManoAMano(i) ? [] : i.compatibilidad.filter((p) => p.pct !== null)
+  const desde = useLocation().state as { bloque?: string } | null
+  useBajarAlBloque(desde?.bloque)
   if (!hayCerrados && compatibles.length === 0) return null
   return (
+    <DesdeDonde.Provider value="ronda">
     <div className="adelanto-informe">
       {hayCerrados && i.podio.length > 0 && (
-        <Bloque titulo="El podio">
-          <ol className="puestos">
-            {puestos(i.podio).map(({ puesto, disco, empatados }) => (
-              <Puesto
-                key={puesto}
-                posicion={String(puesto)}
-                disco={disco}
-                titulo={empatados > 1 ? `${disco.titulo} y ${empatados - 1} más` : disco.titulo}
-                linea={empatados > 1 ? `${empatados} EMPATADOS` : disco.de_nombre ? `DE ${nombreCorto(disco.de_nombre).toUpperCase()}` : ''}
-              />
-            ))}
-          </ol>
+        <Bloque id="podio" titulo="El podio">
+          <Podio podio={i.podio} />
         </Bloque>
       )}
       {compatibles.length > 0 && (
@@ -368,11 +467,12 @@ export function AdelantoInforme({ informe: i }: { informe: DatosInforme }) {
         </Bloque>
       )}
       {hayCerrados && i.discordia.length > 0 && (
-        <Bloque titulo="La discordia">
+        <Bloque id="discordia" titulo="La discordia">
           <Discordia disco={i.discordia[0]} />
         </Bloque>
       )}
     </div>
+    </DesdeDonde.Provider>
   )
 }
 
@@ -393,8 +493,8 @@ function Compatibilidad({ pares }: { pares: DatosInforme['compatibilidad'] }) {
               <span key={`${p.a.sigla}-${p.b.sigla}`}>
                 {n > 0 && <br />}
                 {p.a.sigla} × {p.b.sigla}
-                {p.une && ` · LOS UNE ${p.une.titulo.toUpperCase()}`}
-                {p.separa && ` · LOS SEPARA ${p.separa.titulo.toUpperCase()}`}
+                {p.une && <> · LOS UNE <ADisco pase={p.une.pase_id} bloque="compatibilidad">{p.une.titulo.toUpperCase()}</ADisco></>}
+                {p.separa && <> · LOS SEPARA <ADisco pase={p.separa.pase_id} bloque="compatibilidad">{p.separa.titulo.toUpperCase()}</ADisco></>}
               </span>
             ))}
           </p>
@@ -424,6 +524,9 @@ function Punteria({ informe: i, inicial }: { informe: DatosInforme; inicial?: st
     return suyos.map((d, n) => ({ ...d, ...posicionDardo(d.z, n, suyos.length, porcion, deQuien.length), color: colorDe(i.integrantes, x.sigla) }))
   })
   const frase = frasePunteria(p)
+  const enlace = useEnlaceADisco()
+  // Al volver de un disco, la puntería sigue mirando al mismo
+  const alDisco: EnlaceADisco = (pase, bloque) => enlace(pase, bloque, { blanco })
 
   return (
     <>
@@ -438,6 +541,7 @@ function Punteria({ informe: i, inicial }: { informe: DatosInforme; inicial?: st
         <Diana
           key={blanco}
           dardos={dardos}
+          enlace={alDisco}
           apagada={medidos.length === 0}
           etiqueta={quien ? `La diana de ${nombreCorto(quien.nombre)}: ${dardos.length} discos` : 'La diana'}
         />
@@ -467,7 +571,12 @@ function Punteria({ informe: i, inicial }: { informe: DatosInforme; inicial?: st
                 <p className="mono-s">
                   {t.diferencia === null || !t.mejor || !t.errado
                     ? faltanTiro(t.faltan, t.de_nombre)
-                    : `MEJOR TIRO: ${t.mejor.titulo.toUpperCase()} (${t.mejor.puntaje}) · ERRADO: ${t.errado.titulo.toUpperCase()} (${t.errado.puntaje})`}
+                    : (
+                        <>
+                          MEJOR TIRO: <ADisco pase={t.mejor.pase_id} bloque="punteria" extra={{ blanco }}>{t.mejor.titulo.toUpperCase()}</ADisco> ({t.mejor.puntaje}) · ERRADO:{' '}
+                          <ADisco pase={t.errado.pase_id} bloque="punteria" extra={{ blanco }}>{t.errado.titulo.toUpperCase()}</ADisco> ({t.errado.puntaje})
+                        </>
+                      )}
                 </p>
               </li>
             ))}
@@ -492,13 +601,15 @@ function lineaTiro(t: DatosInforme['punteria']['tiros'][number], tiros: DatosInf
   return `${ida} · ${de} A LO DE ${a}, ${vuelta == null ? '--' : dosDecimales(vuelta)}`
 }
 
-function TarjetaCita({ cita: c, marino = false }: { cita: Cita; marino?: boolean }) {
+function TarjetaCita({ cita: c, bloque, marino = false }: { cita: Cita; bloque: string; marino?: boolean }) {
   return (
-    <figure className={`aviso informe__cita${marino ? ' informe__cita--marino' : ''}`}>
-      <figcaption className="mono-s aviso__rotulo">
-        {nombreCorto(c.nombre).toUpperCase()} · {c.puntaje} A {c.titulo.toUpperCase()}
-      </figcaption>
-      <blockquote className="aviso__texto">“{c.comentario}”</blockquote>
-    </figure>
+    <ADisco pase={c.pase_id} bloque={bloque} className="informe__cita-link">
+      <figure className={`aviso informe__cita${marino ? ' informe__cita--marino' : ''}`}>
+        <figcaption className="mono-s aviso__rotulo">
+          {nombreCorto(c.nombre).toUpperCase()} · {c.puntaje} A {c.titulo.toUpperCase()}
+        </figcaption>
+        <blockquote className="aviso__texto">“{c.comentario}”</blockquote>
+      </figure>
+    </ADisco>
   )
 }

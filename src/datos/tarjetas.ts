@@ -5,7 +5,7 @@
  * Nombres de pila, nunca apellidos. Medidas en el tamaño del Figma (540 × 960); la imagen sale al doble.
  */
 import type { Detalle } from './detalle'
-import { fraseTermometro, type Informe, porcentajeTibio, puestos } from './informe'
+import { fondoSinPodio, fraseTermometro, type Informe, porcentajeTibio, puestos } from './informe'
 import { anchoTitulo, tituloLimpio } from './tapaCabina'
 import { dosCifras, fechaDeCamara, nombreDePila } from '../lib/texto'
 
@@ -135,7 +135,7 @@ export function tarjetaDelInforme(i: Informe, nombreRonda: string, hoy = new Dat
     const quien = `${pila(m.de_nombre)}→${pila(m.a_nombre)} · `
     renglones.push(`* MEJOR TIRO: ${quien}${cortar(tituloLimpio(m.titulo), LETRAS.renglon12 - 14 - quien.length - cola.length)}${cola}`)
   }
-  const f = i.faltan_cerrados === 0 ? i.fondo[0] : undefined
+  const f = i.faltan_cerrados === 0 ? fondoSinPodio(i)[0] : undefined
   if (f) {
     const cola = ` · ${f.notas.map((n) => n.puntaje).join(' Y ')}`
     renglones.push(`* EL FONDO: ${cortar(tituloLimpio(f.titulo), LETRAS.renglon12 - 12 - cola.length)}${cola}`)

@@ -34,16 +34,21 @@ export default function DetalleDisco() {
   const { estado, reintentar } = useDetalle(ronda, pase)
   const alExhibidor = `/ronda/${ronda.id}`
   // Desde Perfil (HU-16) se vuelve a Perfil; desde el pasillo entero (T-11), al pasillo; desde el estante, al exhibidor
-  const desde = useLocation().state as { volver?: string; de?: string; vuela?: CajaEnVuelo } | null
+  // Desde el informe (06i) vuelve al bloque del que saliste; desde el adelanto, a La Ronda
+  const desde = useLocation().state as { volver?: string; de?: string; vuela?: CajaEnVuelo; bloque?: string; blanco?: string } | null
   const seAbre = useSeAbre()
   // Vino volando desde un estante: la caja ya tiene que estar acá para que el vuelo aterrice
   const vuela = seAbre ? desde?.vuela : undefined
-  const volver =
+  const volver: { a: string; texto: string; state?: object } =
     desde?.volver === 'perfil'
       ? { a: `/ronda/${ronda.id}/perfil`, texto: '← PERFIL' }
       : desde?.volver === 'pasillo' && desde.de
         ? { a: `/ronda/${ronda.id}/pasillo/${desde.de}`, texto: '← PASILLO' }
-        : { a: alExhibidor, texto: '← EXHIBIDOR' }
+        : desde?.volver === 'informe'
+          ? { a: `/ronda/${ronda.id}/informe`, texto: '← INFORME', state: { bloque: desde.bloque, blanco: desde.blanco } }
+          : desde?.volver === 'ronda'
+            ? { a: `/ronda/${ronda.id}/ronda`, texto: '← LA RONDA', state: { bloque: desde.bloque } }
+            : { a: alExhibidor, texto: '← EXHIBIDOR' }
 
   const d = estado.tipo === 'listo' ? estado.detalle : null
   // Figma 03f (#127): si ya lo calificaste, Compartir al lado de Editar puntaje (sin tener que editar)
@@ -59,7 +64,7 @@ export default function DetalleDisco() {
   return (
     <>
       <header className="encabezado-ronda encabezado-ronda--propio">
-        <Link className="mono-m encabezado-ronda__volver" to={volver.a}>{volver.texto}</Link>
+        <Link className="mono-m encabezado-ronda__volver" to={volver.a} state={volver.state}>{volver.texto}</Link>
         {catalogo && <p className="mono-m">{catalogo}</p>}
       </header>
       {estado.tipo === 'cargando' && !vuela && <p className="cargando">Cargando…</p>}
